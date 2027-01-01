@@ -1,0 +1,70 @@
+#!/bin/sh
+# Writes WireGuard peer statistics to a file for wireguard.lua, the
+# prometheus-node-exporter-lua collector, which only reads it: collectors run
+# inside uhttpd, where starting processes is unreliable.
+#
+#   wireguard-metrics          write the file once
+#   wireguard-metrics --loop   write it every INTERVAL seconds (the service)
+#
+# Format: the unix time written, then one line per peer, tab separated:
+# interface, peer label, last handshake (unix time, 0 if never), bytes
+# received, bytes sent. Keys never reach the file, except the first 8
+# characters of a public key when the peer has no name.
+#
+# The label is the peer's "description" in /etc/config/network, else its
+# section name, else the start of its public key.
+
+OUT=${WIREGUARD_METRICS_FILE:-/tmp/wireguard-metrics}
+INTERVAL=${WIREGUARD_METRICS_INTERVAL:-60}
+
+# Public key <tab> label, from `uci show network`.
+peer_names() {
+	uci -q show network | awk '
+	/^network\.[^.=]+=wireguard_/ { next }
+	/^network\.[^.=]+\.(public_key|description)=/ {
+		i = index($0, "="); key = substr($0, 1, i - 1); val = substr($0, i + 1)
+		gsub(/^\047|\047$/, "", val)
+		gsub(/\047\\\047\047/, "\047", val)	# uci prints a quote as four characters
+		gsub(/\t/, " ", val)
+		split(key, k, ".")
+		if (k[3] == "public_key") pk[k[2]] = val; else desc[k[2]] = val
+	}
+	END {
+		for (s in pk) {
+			if (s in desc && desc[s] != "") print pk[s] "\t" desc[s]
+			else if (s !~ /^@/) print pk[s] "\t" s
+		}
+	}'
+}
+
+write_once() (
+	tmp=$(mktemp "$OUT.XXXXXX") || exit 1
+	names=$(mktemp "$OUT.XXXXXX") || { rm -f "$tmp"; exit 1; }
+	trap 'rm -f "$tmp" "$names"' EXIT
+
+	peer_names >"$names"
+	# A peer's line has 9 fields, an interface's own has 5.
+	{
+		date +%s
+		wg show all dump 2>/dev/null | awk -F'\t' -v names="$names" '
+		BEGIN { while ((getline l < names) > 0) { split(l, a, "\t"); n[a[1]] = a[2] } }
+		NF == 9 { print $1 "\t" ($2 in n ? n[$2] : substr($2, 1, 8)) "\t" $6 "\t" $7 "\t" $8 }
+		'
+	} >"$tmp" && mv "$tmp" "$OUT"
+)
+
+case "${1:-}" in
+"")
+	write_once
+	;;
+--loop)
+	while :; do
+		write_once
+		sleep "$INTERVAL"
+	done
+	;;
+*)
+	echo "usage: wireguard-metrics [--loop]" >&2
+	exit 2
+	;;
+esac

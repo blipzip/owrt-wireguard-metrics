@@ -1,0 +1,21 @@
+# Maintainer: blipzip <blipzip@users.noreply.github.com>
+pkgname=owrt-wireguard-metrics
+pkgver=$(cat ../../VERSION)
+pkgrel=0
+pkgdesc="WireGuard peer metrics for OpenWrt's prometheus-node-exporter-lua"
+url="https://github.com/blipzip/owrt-wireguard-metrics"
+arch="noarch"
+license="MIT"
+# Also needs prometheus-node-exporter-lua, which can't be declared: abuild
+# resolves depends= in the build container, and Alpine has no such package.
+# busybox is named because abuild otherwise adds "/bin/sh" for the install
+# scripts, which nothing provides on OpenWrt.
+depends="busybox wireguard-tools"
+install="$pkgname.post-install $pkgname.post-upgrade $pkgname.pre-deinstall $pkgname.post-deinstall"
+options="!check !fhs"
+
+package() {
+	install -Dm755 "$startdir"/../../wireguard-metrics "$pkgdir"/usr/bin/wireguard-metrics
+	install -Dm755 "$startdir"/../../wireguard-metrics.init "$pkgdir"/etc/init.d/wireguard-metrics
+	install -Dm644 "$startdir"/../../wireguard.lua "$pkgdir"/usr/lib/lua/prometheus-collectors/wireguard.lua
+}

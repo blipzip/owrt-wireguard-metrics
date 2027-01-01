@@ -1,0 +1,4 @@
+#!/bin/sh
+# Drop the collector the exporter still has loaded.
+[ -x /etc/init.d/prometheus-node-exporter-lua ] && /etc/init.d/prometheus-node-exporter-lua restart
+exit 0

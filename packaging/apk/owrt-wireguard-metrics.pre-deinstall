@@ -1,0 +1,5 @@
+#!/bin/sh
+/etc/init.d/wireguard-metrics stop
+/etc/init.d/wireguard-metrics disable
+rm -f /tmp/wireguard-metrics
+exit 0

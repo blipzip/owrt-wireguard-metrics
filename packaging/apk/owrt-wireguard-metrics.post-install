@@ -1,0 +1,10 @@
+#!/bin/sh
+/etc/init.d/wireguard-metrics enable
+/etc/init.d/wireguard-metrics start
+# The exporter only loads collectors when it starts.
+if [ -x /etc/init.d/prometheus-node-exporter-lua ]; then
+	/etc/init.d/prometheus-node-exporter-lua restart
+else
+	echo "owrt-wireguard-metrics: needs prometheus-node-exporter-lua: apk add prometheus-node-exporter-lua"
+fi
+exit 0

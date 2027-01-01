@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1 busybox shellcheck
+      - run: shellcheck wireguard-metrics tests/run.sh packaging/apk/owrt-wireguard-metrics.*
+      - run: tests/run.sh
+      - run: SH="busybox sh" tests/run.sh
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: packaging/apk/build.sh
+
+  # A release per VERSION, once the checks above pass. Nothing is attached:
+  # package feeds build from the tagged source.
+  release:
+    if: github.event_name == 'push'
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(cat VERSION)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released: bump VERSION to release again."
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --generate-notes
+          fi
